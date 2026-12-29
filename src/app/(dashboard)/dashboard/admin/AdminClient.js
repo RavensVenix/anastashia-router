@@ -9,6 +9,7 @@ import { formatBytes } from "@/shared/utils/adminHelpers.js";
 const SpamRankingClient = dynamic(() => import("../spam/SpamRankingClient"), { ssr: false });
 const TrafficSpark = dynamic(() => import("./AdminTrafficSpark"), { ssr: false });
 import { countryFlag, isBlockableIp } from "@/shared/utils/clientMeta.js";
+import BotPanel from "./BotPanel";
 
 const fmtTime = (iso) => {
   if (!iso) return "-";
@@ -175,6 +176,7 @@ const ADMIN_TABS = [
   { id: "traffic", label: "Traffic", icon: "shield", description: "Spam, abuse, top callers and IP blocklist." },
   { id: "security", label: "Security", icon: "verified_user", description: "Encryption, login lockouts and dashboard sessions." },
   { id: "clean", label: "Clean", icon: "cleaning_services", description: "Caches, breakers, backups, logs and restart." },
+  { id: "bot", label: "Bot", icon: "smart_toy", description: "Telegram seller bot: status, packages, models, orders and keys." },
 ];
 const ADMIN_TAB_ALIASES = {
   system: "overview",
@@ -280,7 +282,7 @@ export default function AdminClient() {
   // no data up front (system is fetched only for restart context).
   const loadTab = useCallback(async (tab, { force = false } = {}) => {
     if (!force && loadedTabsRef.current.has(tab)) return;
-    if (tab === "traffic") {
+    if (tab === "traffic" || tab === "bot") {
       loadedTabsRef.current.add(tab);
       setLoading(false);
       return;
@@ -1067,6 +1069,8 @@ export default function AdminClient() {
         </Card>
         </section>
       )}
+
+      {activeTab === "bot" && <BotPanel />}
 
       <ConfirmModal
         isOpen={!!pending}

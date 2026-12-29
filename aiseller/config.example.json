@@ -1,0 +1,138 @@
+{
+  "shop_name": "Naylie Shop",
+  "bot_token": "CHANGE_ME_TELEGRAM_BOT_TOKEN",
+  "admin_id": 0,
+  "owner_id": 0,
+  "router_url": "http://127.0.0.1:20128",
+  "router_token": "CHANGE_ME_ROUTER_CLI_TOKEN",
+  "public_base": "https://api.vxhzry.my.id",
+  "payment_info": "💳 *Pembayaran:* (admin belum isi — edit config.json)\n\nSetelah transfer, tekan tombol ✅ Saya sudah bayar.",
+  "packages": [
+    {
+      "id": "trial",
+      "name": "Unli Trial",
+      "kind": "unli",
+      "price": 15000,
+      "hours": 12,
+      "rpm": 20,
+      "concurrent": 2,
+      "tier": "all"
+    },
+    {
+      "id": "starter",
+      "name": "Unli Starter",
+      "kind": "unli",
+      "price": 20000,
+      "hours": 24,
+      "rpm": 35,
+      "concurrent": 4,
+      "tier": "starter"
+    },
+    {
+      "id": "plus",
+      "name": "Unli Plus",
+      "kind": "unli",
+      "price": 45000,
+      "hours": 72,
+      "rpm": 50,
+      "concurrent": 6,
+      "tier": "plus"
+    },
+    {
+      "id": "pro",
+      "name": "Unli Pro",
+      "kind": "unli",
+      "price": 60000,
+      "hours": 144,
+      "rpm": 80,
+      "concurrent": 8,
+      "tier": "pro"
+    },
+    {
+      "id": "promax",
+      "name": "Unli Pro Max",
+      "kind": "unli",
+      "price": 80000,
+      "hours": 288,
+      "rpm": 80,
+      "concurrent": 8,
+      "tier": "pro"
+    },
+    {
+      "id": "t10m",
+      "name": "Tokens T10M",
+      "kind": "tokens",
+      "price": 5000,
+      "tokens": 10000000,
+      "rpm": 25,
+      "concurrent": 3,
+      "tier": "all"
+    },
+    {
+      "id": "t30m",
+      "name": "Tokens T30M",
+      "kind": "tokens",
+      "price": 10000,
+      "tokens": 30000000,
+      "rpm": 35,
+      "concurrent": 4,
+      "tier": "starter"
+    },
+    {
+      "id": "t75m",
+      "name": "Tokens T75M",
+      "kind": "tokens",
+      "price": 25000,
+      "tokens": 75000000,
+      "rpm": 50,
+      "concurrent": 6,
+      "tier": "plus"
+    },
+    {
+      "id": "t200m",
+      "name": "Tokens T200M",
+      "kind": "tokens",
+      "price": 50000,
+      "tokens": 200000000,
+      "rpm": 70,
+      "concurrent": 8,
+      "tier": "pro"
+    },
+    {
+      "id": "t435m",
+      "name": "Tokens T435M",
+      "kind": "tokens",
+      "price": 95000,
+      "tokens": 435000000,
+      "rpm": 90,
+      "concurrent": 10,
+      "tier": "pro"
+    }
+  ],
+  "gateway": {
+    "url": "http://127.0.0.1:3000",
+    "key": "CHANGE_ME_GATEWAY_API_KEY"
+  },
+  "model_tiers": {
+    "all": [
+      "xai/grok-4.5"
+    ],
+    "starter": [
+      "cc/claude-haiku-5-5",
+      "tokenharbor/deepseek-v4.1-flash:free",
+      "deepseek-v4.1-flash-uncen"
+    ],
+    "plus": [
+      "cc/claude-sonnet-5-5",
+      "grok-4.5-uncen"
+    ],
+    "pro": [
+      "cc/claude-opus-5-5",
+      "claude-sonnet-5.5-uncen"
+    ]
+  },
+  "tagline": "Menyediakan layanan AI untuk kebutuhan vibecoding Kamu ♡",
+  "router_db": "/home/ubuntu/.9router-pro/db/data.sqlite",
+  "admin_token": "CHANGE_ME_ADMIN_PANEL_TOKEN",
+  "admin_port": 8799
+}
