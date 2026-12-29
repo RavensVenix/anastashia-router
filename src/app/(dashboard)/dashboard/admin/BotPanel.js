@@ -57,6 +57,7 @@ export default function BotPanel() {
     }
   }, []);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { loadAll(); }, [loadAll]);
 
   async function run(fn, ok) {
