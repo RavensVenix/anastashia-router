@@ -40,11 +40,11 @@ export default function BotPanel() {
   const [pending, setPending] = useState(null);
 
   const loadAll = useCallback(async () => {
-    setError("");
     try {
       const [s, p, t, o, k] = await Promise.all([
         botFetch("/status"), botFetch("/packages"), botFetch("/tiers"), botFetch("/orders?limit=30"), botFetch("/keys"),
       ]);
+      setError("");
       setStatus(s);
       setPackages(p);
       setTiers(t);
