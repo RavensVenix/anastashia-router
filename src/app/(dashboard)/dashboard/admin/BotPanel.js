@@ -25,6 +25,7 @@ const inputCls = "h-9 w-full rounded-lg border border-border bg-bg px-3 text-sm 
 
 export default function BotPanel() {
   const [status, setStatus] = useState(null);
+  const [reports, setReports] = useState(null);
   const [packages, setPackages] = useState([]);
   const [tiers, setTiers] = useState({});
   const [tierText, setTierText] = useState({});
@@ -41,10 +42,11 @@ export default function BotPanel() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [s, p, t, o, k] = await Promise.all([
-        botFetch("/status"), botFetch("/packages"), botFetch("/tiers"), botFetch("/orders?limit=30"), botFetch("/keys"),
+      const [s, p, t, o, k, r] = await Promise.all([
+        botFetch("/status"), botFetch("/packages"), botFetch("/tiers"), botFetch("/orders?limit=30"), botFetch("/keys"), botFetch("/reports"),
       ]);
       setError("");
+      setReports(r);
       setStatus(s);
       setPackages(p);
       setTiers(t);
@@ -147,6 +149,55 @@ export default function BotPanel() {
             <div><p className="text-text-muted">Request hari ini</p><p className="font-semibold text-text-main">{status.requests_today}</p></div>
             <div><p className="text-text-muted">Order menunggu</p><p className="font-semibold text-text-main">{status.pending_orders}</p></div>
             <div><p className="text-text-muted">Router</p><p className={`font-semibold ${status.router_ok ? "text-green-500" : "text-red-500"}`}>{status.router_ok ? "Terhubung" : "Putus"}</p></div>
+          </div>
+        ) : <p className="text-sm text-text-muted">Memuat…</p>}
+      </Card>
+
+      <Card title="Laporan" subtitle={reports ? `Hari ini (${reports.today_date}, WITA)` : "Memuat…"}>
+        {reports ? (
+          <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+              <div><p className="text-text-muted">Pendapatan hari ini</p><p className="font-semibold text-text-main">{rupiah(reports.today.revenue)}</p></div>
+              <div><p className="text-text-muted">Transaksi hari ini</p><p className="font-semibold text-text-main">{reports.today.transactions}</p></div>
+              <div><p className="text-text-muted">Pembeli hari ini</p><p className="font-semibold text-text-main">{reports.today.buyers}</p></div>
+              <div><p className="text-text-muted">Order menunggu</p><p className="font-semibold text-text-main">{reports.pending_orders}</p></div>
+              <div><p className="text-text-muted">Total pendapatan</p><p className="font-semibold text-text-main">{rupiah(reports.all_time.revenue)}</p></div>
+              <div><p className="text-text-muted">Total transaksi</p><p className="font-semibold text-text-main">{reports.all_time.transactions}</p></div>
+              <div><p className="text-text-muted">Total pembeli</p><p className="font-semibold text-text-main">{reports.all_time.buyers}</p></div>
+              <div><p className="text-text-muted">Key manual</p><p className="font-semibold text-text-main">{reports.manual_keys_all_time}</p></div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-semibold text-text-muted">Status order hari ini</p>
+              <p className="text-sm text-text-main">
+                {Object.keys(reports.today_status).length
+                  ? Object.entries(reports.today_status).map(([st, n]) => `${st} ${n}`).join(" · ")
+                  : "Belum ada order hari ini"}
+              </p>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-semibold text-text-muted">Per paket hari ini</p>
+              {reports.per_package_today.length === 0 && <p className="text-sm text-text-muted">Belum ada penjualan.</p>}
+              {reports.per_package_today.map((x) => (
+                <div key={x.pkg} className="flex items-center justify-between border-b border-border-subtle py-2 text-sm last:border-0">
+                  <span className="text-text-main">{x.name}</span>
+                  <span className="text-text-muted">{x.transactions}x · {rupiah(x.revenue)}</span>
+                </div>
+              ))}
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-semibold text-text-muted">7 hari terakhir</p>
+              <div className="flex flex-col gap-1">
+                {reports.last_7_days.map((d) => (
+                  <div key={d.date} className="flex items-center justify-between text-sm">
+                    <span className="text-text-muted">{d.date}</span>
+                    <span className="text-text-main">{rupiah(d.revenue)} · {d.transactions} trx · {d.buyers} pembeli</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         ) : <p className="text-sm text-text-muted">Memuat…</p>}
       </Card>

@@ -401,7 +401,7 @@ def approve_order(oid, chat=None, mid=None):
             p = pkg_by_id(o['pkg'])
             k, _ = issue_key(o, p)
             if k:
-                o.update(status='approved', key_id=k['id'], key=k['key'], key_name=k.get('name'), expiresAt=k.get('expires'))
+                o.update(status='approved', approved_at=datetime.now(timezone.utc).isoformat(), key_id=k['id'], key=k['key'], key_name=k.get('name'), expiresAt=k.get('expires'))
                 save_orders(orders)
     if done:
         report_admin(oid, o, 'ℹ️ Order ini sudah diproses sebelumnya', chat, mid)
@@ -554,9 +554,42 @@ def unlink_keys(pred):
 
 def admin_menu(chat, edit=None):
     send(chat, '୨୧ Pilih aksi dibawah ini ya sayang &lt;3', {'inline_keyboard': [
+        [{'text': '📊 Reports', 'callback_data': 'adm:rep'}],
         [{'text': '📋 Semua Key', 'callback_data': 'adm:list'}],
         [{'text': '➕ Buat Key', 'callback_data': 'adm:new'}],
         [{'text': '⬅️ Menu', 'callback_data': 'menu'}]]}, edit=edit)
+
+
+def admin_report_view(chat, edit=None):
+    code, r = admin_reports()
+    t, a = r['today'], r['all_time']
+    lines = ['📊 <b>Reports</b> · %s' % r['today_date'], '']
+    lines += ['<b>Hari ini</b>',
+              '♡ Pendapatan: %s' % rupiah(t['revenue']),
+              '♡ Transaksi: %d' % t['transactions'],
+              '♡ Pembeli: %d' % t['buyers'], '']
+    lines += ['<b>Total</b>',
+              '♡ Pendapatan: %s' % rupiah(a['revenue']),
+              '♡ Transaksi: %d' % a['transactions'],
+              '♡ Pembeli: %d' % a['buyers'], '']
+    if r['per_package_today']:
+        lines.append('<b>Paket hari ini</b>')
+        for x in r['per_package_today']:
+            lines.append('• %s — %dx · %s' % (esc(x['name']), x['transactions'], rupiah(x['revenue'])))
+        lines.append('')
+    st = r['today_status']
+    if st:
+        lines.append('<b>Order hari ini</b>: ' + ' · '.join('%s %d' % (esc(k), v) for k, v in sorted(st.items())))
+    lines.append('♡ Menunggu bayar / cek: %d' % r['pending_orders'])
+    if r['manual_keys_all_time']:
+        lines.append('♡ Key manual (tanpa bayar): %d' % r['manual_keys_all_time'])
+    lines += ['', '<b>7 hari terakhir</b>']
+    for d in r['last_7_days']:
+        lines.append('%s · %s · %d trx · %d pembeli' % (d['date'][5:], rupiah(d['revenue']), d['transactions'], d['buyers']))
+    kb = {'inline_keyboard': [
+        [{'text': '🔄 Refresh', 'callback_data': 'adm:rep'}],
+        [{'text': '⬅️ Admin', 'callback_data': 'adm:menu'}]]}
+    send(chat, '\n'.join(lines), kb, edit=edit)
 
 
 def admin_list(chat, edit=None):
@@ -715,7 +748,9 @@ def admin_callback(d, chat, mid):
     ADM_PENDING.pop(chat, None)
     p = d.split(':')
     try:
-        if d == 'adm:menu':
+        if d == 'adm:rep':
+            admin_report_view(chat, edit=mid)
+        elif d == 'adm:menu':
             admin_menu(chat, edit=mid)
         elif d == 'adm:list':
             admin_list(chat, edit=mid)
@@ -838,6 +873,8 @@ def handle_message(m):
         view_menu(chat)
     elif text.startswith('/admin') and is_owner(user.get('id')):
         admin_menu(chat)
+    elif text.startswith('/reports') and is_owner(user.get('id')):
+        admin_report_view(chat)
     elif text.startswith('/paket') or text.startswith('/list'):
         view_packages(chat)
     elif text.startswith('/key'):
@@ -1040,6 +1077,62 @@ def admin_delete_key(kid):
     return 200, {'id': kid, 'deleted': True}
 
 
+WITA = timezone(timedelta(hours=8))
+
+
+def order_day(o):
+    ts = o.get('approved_at') or o.get('created')
+    try:
+        return parse_iso(ts).astimezone(WITA).date()
+    except Exception:
+        return None
+
+
+def paid_orders():
+    return [o for o in load_orders().values() if o.get('status') == 'approved' and int(o.get('price') or 0) > 0 and not o.get('void')]
+
+
+def admin_reports():
+    today = datetime.now(WITA).date()
+    paid = paid_orders()
+    all_orders = list(load_orders().values())
+    today_paid = [o for o in paid if order_day(o) == today]
+    pkg_names = {p['id']: p['name'] for p in cfg()['packages']}
+
+    def summary(rows):
+        return {'revenue': sum(int(o['price']) for o in rows), 'transactions': len(rows),
+                'buyers': len({o.get('user_id') for o in rows})}
+
+    per_pkg = {}
+    for o in today_paid:
+        e = per_pkg.setdefault(o.get('pkg'), {'pkg': o.get('pkg'), 'name': pkg_names.get(o.get('pkg'), o.get('pkg')), 'transactions': 0, 'revenue': 0})
+        e['transactions'] += 1
+        e['revenue'] += int(o['price'])
+
+    days = []
+    for i in range(6, -1, -1):
+        d = today - timedelta(days=i)
+        rows = [o for o in paid if order_day(o) == d]
+        days.append({'date': d.isoformat(), **summary(rows)})
+
+    status_today = {}
+    for o in all_orders:
+        if order_day(o) == today:
+            st = o.get('status') or 'unknown'
+            status_today[st] = status_today.get(st, 0) + 1
+
+    return 200, {
+        'today_date': today.isoformat(),
+        'today': summary(today_paid),
+        'all_time': summary(paid),
+        'pending_orders': sum(1 for o in all_orders if o.get('status') in APPROVABLE),
+        'today_status': status_today,
+        'per_package_today': sorted(per_pkg.values(), key=lambda x: -x['revenue']),
+        'last_7_days': days,
+        'manual_keys_all_time': sum(1 for o in all_orders if int(o.get('price') or 0) == 0 and o.get('status') == 'approved'),
+    }
+
+
 def dispatch(method, path, query, body):
     if method == 'GET':
         if path == '/status':
@@ -1048,6 +1141,8 @@ def dispatch(method, path, query, body):
             return 200, cfg()['packages']
         if path == '/tiers':
             return 200, cfg().get('model_tiers', {})
+        if path == '/reports':
+            return admin_reports()
         if path == '/orders':
             try:
                 limit = min(max(int(query.get('limit', ['30'])[0]), 1), 100)
