@@ -11,6 +11,7 @@ export default {
     textIcon: "OC",
   },
   category: "free",
+  hidden: true,
   noAuth: true,
   transport: {
     baseUrl: "https://opencode.ai",

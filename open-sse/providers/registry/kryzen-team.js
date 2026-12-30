@@ -20,6 +20,7 @@ export default {
   },
   category: "free",
   community: true,
+  hidden: true,
   priority: 45,
   hasFree: true,
   noAuth: true,
