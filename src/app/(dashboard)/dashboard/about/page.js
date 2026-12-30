@@ -18,7 +18,6 @@ const LINKS = {
   whatsapp: "https://wa.me/6289505472234",
   telegram: "https://t.me/Gieneticc",
   instagram: "https://instagram.com/ayogiakbar",
-  kryzenChannel: "https://whatsapp.com/channel/0029VbCtoYV8vd1MdaSmUg2l",
   saweria: "https://saweria.co/gienetic",
   website: "https://ayogiakbar.cv",
   repo: GITHUB_CONFIG.repoUrl,
@@ -118,13 +117,6 @@ const CONTACT_CARDS = [
     href: LINKS.instagram,
   },
   {
-    glyph: WHATSAPP_PATH,
-    tileStyle: { backgroundColor: "#128C7E" },
-    label: "Kryzen Team",
-    subtitle: "Channel WhatsApp komunitas",
-    href: LINKS.kryzenChannel,
-  },
-  {
     glyph: GITHUB_PATH,
     tileStyle: { backgroundColor: "#181717" },
     label: "GitHub",
@@ -164,7 +156,7 @@ export default function AboutPage() {
         <section className="bg-surface overflow-hidden">
           <img
             src="/banner-about-v1.webp"
-            alt="9Router Pro by Gienetic × Kryzen Team"
+            alt="9Router Pro by Gienetic"
             width={1680}
             height={640}
             loading="eager"
@@ -206,19 +198,9 @@ export default function AboutPage() {
               decoding="async"
               className="size-[72px] rounded-2xl object-cover ring-1 ring-black/10 dark:ring-white/15"
             />
-            <span aria-hidden="true" className="text-lg font-bold text-text-muted">&times;</span>
-            <img
-              src="/kryzen-team-logo.webp"
-              alt="Kryzen Team"
-              width={72}
-              height={72}
-              loading="lazy"
-              decoding="async"
-              className="size-[72px] rounded-full object-cover ring-1 ring-red-500/40"
-            />
           </div>
           <p className="mt-4 text-[11px] font-semibold tracking-[0.18em] text-text-muted uppercase">
-            by Gienetic &times; Kryzen Team
+            by Gienetic
           </p>
         </section>
       </Rise>
@@ -403,8 +385,7 @@ export default function AboutPage() {
             proyek ini.
           </p>
           <p className="mx-auto mt-2 max-w-2xl text-sm leading-relaxed text-text-muted sm:text-[15px]">
-            Terima kasih untuk <strong className="text-text-main">Kryzen Team</strong>{" "}
-            atas dukungan dan komunitasnya, serta untuk seluruh pengguna 9Router Pro
+            Terima kasih untuk seluruh pengguna 9Router Pro
             yang telah percaya, memakai, dan ikut menyempurnakan router ini. Kalian
             semua adalah bagian dari perjalanan 9Router Pro.
           </p>

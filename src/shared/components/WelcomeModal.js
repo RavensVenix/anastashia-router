@@ -14,7 +14,6 @@ export const TELEGRAM_URL = "https://t.me/Gieneticc";
 
 const THANKS_TO = [
   "Allah SWT",
-  "KRYZEN TEAM",
   "Komunitas Telegram",
   "decolua — pembuat 9Router original",
   "dan kamu, para pengguna setia 9Router Pro",
