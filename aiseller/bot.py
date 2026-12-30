@@ -1070,6 +1070,25 @@ def admin_patch_package(pid, body):
     return 200, p
 
 
+def tier_effective(tier):
+    tiers = cfg().get('model_tiers') or {}
+    rank = tier_rank(tier)
+    chain = TIER_ORDER[:rank + 1]
+    own = list(tiers.get(tier, []))
+    inherited = []
+    for t in chain[:-1]:
+        for m in tiers.get(t, []):
+            if m not in own and m not in inherited:
+                inherited.append(m)
+    ids = []
+    for t in chain:
+        for m in tiers.get(t, []):
+            if m not in ids:
+                ids.append(m)
+    return {'tier': tier, 'own': own, 'inherited': inherited,
+            'total_ids': len(ids), 'total_names': len(model_names(ids))}
+
+
 def admin_put_tier(tier, body):
     if tier not in TIER_ORDER:
         return 404, {'error': 'tier tidak dikenal'}
@@ -1258,6 +1277,8 @@ def dispatch(method, path, query, body):
             return 200, cfg()['packages']
         if path == '/tiers':
             return 200, cfg().get('model_tiers', {})
+        if path == '/tiers/effective':
+            return 200, [tier_effective(t) for t in TIER_ORDER]
         if path == '/reports':
             return admin_reports()
         if path == '/orders':
