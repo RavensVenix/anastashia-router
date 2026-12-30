@@ -158,7 +158,8 @@ def is_owner(uid):
 def menu_kb(chat=None):
     rows = [[
         {'text': '📦 Daftar Paket', 'callback_data': 'list'},
-        {'text': '🔑 Key Saya', 'callback_data': 'mykeys'}]]
+        {'text': '🔑 Key Saya', 'callback_data': 'mykeys'}],
+        [{'text': '🏆 Top Model', 'callback_data': 'top'}]]
     if is_owner(chat):
         rows.append([{'text': '🛠 Admin', 'callback_data': 'adm:menu'}])
     return {'inline_keyboard': rows}
@@ -555,6 +556,7 @@ def unlink_keys(pred):
 def admin_menu(chat, edit=None):
     send(chat, '୨୧ Pilih aksi dibawah ini ya sayang &lt;3', {'inline_keyboard': [
         [{'text': '📊 Reports', 'callback_data': 'adm:rep'}],
+        [{'text': '🏆 Kirim Top ke semua user', 'callback_data': 'adm:topbc'}],
         [{'text': '📋 Semua Key', 'callback_data': 'adm:list'}],
         [{'text': '➕ Buat Key', 'callback_data': 'adm:new'}],
         [{'text': '⬅️ Menu', 'callback_data': 'menu'}]]}, edit=edit)
@@ -748,7 +750,9 @@ def admin_callback(d, chat, mid):
     ADM_PENDING.pop(chat, None)
     p = d.split(':')
     try:
-        if d == 'adm:rep':
+        if d == 'adm:topbc':
+            top_broadcast_preview(chat)
+        elif d == 'adm:rep':
             admin_report_view(chat, edit=mid)
         elif d == 'adm:menu':
             admin_menu(chat, edit=mid)
@@ -816,6 +820,19 @@ def broadcast_recipients():
     return users
 
 
+def starter_recipients():
+    owner = cfg().get('owner_id')
+    out = {}
+    for k in load_users():
+        try:
+            uid = int(k)
+        except (TypeError, ValueError):
+            continue
+        if uid != owner:
+            out[uid] = True
+    return out
+
+
 def bcast_edit_or_send(chat, text, mid=None, kb=None):
     if mid and send(chat, text, kb, edit=mid):
         return
@@ -849,14 +866,17 @@ def bcast_preview(chat, raw):
     log('broadcast preview %s untuk %d user' % (token, len(users)))
 
 
-def bcast_send(chat, mid, text, uids, background=True):
+def bcast_send(chat, mid, text, uids, background=True, raw=False, kb=None):
     if background and not BCAST_SYNC:
-        threading.Thread(target=bcast_send, args=(chat, mid, text, uids, False), daemon=True).start()
+        threading.Thread(target=bcast_send, args=(chat, mid, text, uids, False, raw, kb), daemon=True).start()
         return
-    body = esc(text)
+    body = text if raw else esc(text)
     ok_n = failed = 0
     for uid in uids:
-        r = tg('sendMessage', {'chat_id': uid, 'text': body, 'parse_mode': 'HTML', 'disable_web_page_preview': True})
+        payload = {'chat_id': uid, 'text': body, 'parse_mode': 'HTML', 'disable_web_page_preview': True}
+        if kb:
+            payload['reply_markup'] = kb
+        r = tg('sendMessage', payload)
         if r.get('ok'):
             ok_n += 1
         else:
@@ -879,6 +899,19 @@ def bcast_callback(d, chat, mid):
         return bcast_edit_or_send(chat, '♡ Broadcast dibatalkan.', mid)
     if action != 'go':
         return
+    if job.get('kind') == 'top':
+        uids = sorted(starter_recipients())
+        if not uids:
+            return bcast_edit_or_send(chat, '♡ Belum ada user yang pernah memakai bot.', mid)
+        try:
+            text = top_broadcast_text()
+        except Exception as e:
+            log('top bc err %s' % str(e)[:150])
+            return bcast_edit_or_send(chat, '⚠️ Data top model belum bisa dibaca, broadcast dibatalkan.', mid)
+        if not text:
+            return bcast_edit_or_send(chat, '♡ Belum ada request dalam 24 jam terakhir, broadcast dibatalkan.', mid)
+        bcast_edit_or_send(chat, '📣 Mengirim Top Model ke <b>%d</b> user…' % len(uids), mid)
+        return bcast_send(chat, mid, text, uids, raw=True, kb=TOP_BC_KB)
     users = broadcast_recipients()
     if users is None:
         return bcast_edit_or_send(chat, '⚠️ Router tidak bisa dihubungi, broadcast dibatalkan.', mid)
@@ -907,6 +940,9 @@ def handle_callback(cb):
     if d.startswith('adm:'):
         if is_owner(user.get('id')):
             admin_callback(d, chat, mid)
+        return
+    if d == 'top':
+        top_view(chat, edit=mid)
         return
     if d == 'menu':
         view_menu(chat, edit=mid)
@@ -980,6 +1016,7 @@ TOP_TTL = 30
 TOP_ROWS = 10
 TOP_LOCK = threading.Lock()
 TOP_CACHE = {'at': 0.0, 'text': None}
+TOP_BC_ROWS = 5
 BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 
 
@@ -998,7 +1035,7 @@ def compact_num(n):
     return str(n)
 
 
-def top_models_text():
+def top_aggregate():
     now = datetime.now(timezone.utc)
     since = (now - timedelta(hours=24)).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
     con = sqlite3.connect('file:%s?mode=ro' % cfg()['router_db'], uri=True, timeout=5)
@@ -1017,24 +1054,55 @@ def top_models_text():
     ranked = sorted(agg.items(), key=lambda x: (-x[1][0], -x[1][1], x[0]))
     total_req = sum(r for r, _ in agg.values())
     total_tok = sum(t for _, t in agg.values())
+    return ranked, len(agg), total_req, total_tok, now
+
+
+def fmt_id(n):
+    return '{:,}'.format(int(n)).replace(',', '.')
+
+
+def top_table(ranked, n):
+    lines = ['#  %-28s %8s %7s' % ('Model', 'Req', 'Token')]
+    for i, (name, (r, t)) in enumerate(ranked[:n], 1):
+        short = name if len(name) <= 28 else name[:27] + '…'
+        lines.append('%-2d %-28s %8s %7s' % (i, esc(short), fmt_id(r), compact_num(t)))
+    return '\n'.join(lines)
+
+
+def top_models_text():
+    ranked, models, total_req, total_tok, now = top_aggregate()
     wita = now.astimezone(timezone(timedelta(hours=8)))
     head = ['🏆 <b>Top Model — 24 Jam Terakhir</b>', '']
     if not ranked:
         return '\n'.join(head + ['♡ Belum ada request dalam 24 jam terakhir.'])
-    head += ['♡ Total <b>%s</b> request · <b>%s</b> token' % ('{:,}'.format(total_req).replace(',', '.'), compact_num(total_tok)),
-             '♡ Model aktif %d · update %s %s WITA' % (len(agg), wita.day, BULAN[wita.month - 1] + ' ' + wita.strftime('%H:%M')), '']
-    lines = ['#  %-28s %8s %7s' % ('Model', 'Req', 'Token')]
-    for i, (name, (r, t)) in enumerate(ranked[:TOP_ROWS], 1):
-        short = name if len(name) <= 28 else name[:27] + '…'
-        lines.append('%-2d %-28s %8s %7s' % (i, esc(short), '{:,}'.format(r).replace(',', '.'), compact_num(t)))
-    body = ['<pre>' + '\n'.join(lines) + '</pre>']
+    head += ['♡ Total <b>%s</b> request · <b>%s</b> token' % (fmt_id(total_req), compact_num(total_tok)),
+             '♡ Model aktif %d · update %s %s WITA' % (models, wita.day, BULAN[wita.month - 1] + ' ' + wita.strftime('%H:%M')), '']
+    body = ['<pre>' + top_table(ranked, TOP_ROWS) + '</pre>']
     if len(ranked) > TOP_ROWS:
         body.append('<i>+%d model lainnya</i>' % (len(ranked) - TOP_ROWS))
     foot = ['', '୨୧ Diurutkan dari request terbanyak · token = input + output', 'Mau coba? ketik /paket ♡']
     return '\n'.join(head + body + foot)
 
 
-def top_view(chat):
+def top_broadcast_text():
+    ranked, models, total_req, total_tok, now = top_aggregate()
+    if not ranked:
+        return None
+    shop = esc(cfg().get('shop_name', 'Naylie Shop'))
+    head = ['📣 <b>Top Model Hari Ini</b> · %s' % shop,
+            '♡ 24 jam terakhir · <b>%s</b> request · <b>%s</b> token' % (fmt_id(total_req), compact_num(total_tok)), '']
+    body = ['<pre>' + top_table(ranked, TOP_BC_ROWS) + '</pre>']
+    foot = ['', '♡ Pengen coba model favorit mereka? Cek paketnya ya ♡']
+    return '\n'.join(head + body + foot)
+
+
+TOP_KB = {'inline_keyboard': [
+    [{'text': '📦 Daftar Paket', 'callback_data': 'list'}],
+    [{'text': '⬅️ Menu', 'callback_data': 'menu'}]]}
+TOP_BC_KB = {'inline_keyboard': [[{'text': '📦 Daftar Paket', 'callback_data': 'list'}]]}
+
+
+def top_view(chat, edit=None):
     with TOP_LOCK:
         if TOP_CACHE['text'] is None or time.time() - TOP_CACHE['at'] > TOP_TTL:
             try:
@@ -1042,9 +1110,37 @@ def top_view(chat):
                 TOP_CACHE['at'] = time.time()
             except Exception as e:
                 log('top err %s' % str(e)[:150])
-                return send(chat, '⚠️ Data top model belum bisa dibaca sekarang, coba lagi sebentar ya ♡')
+                return send(chat, '⚠️ Data top model belum bisa dibaca sekarang, coba lagi sebentar ya ♡',
+                            {'inline_keyboard': [[{'text': '⬅️ Menu', 'callback_data': 'menu'}]]}, edit=edit)
         text = TOP_CACHE['text']
-    send(chat, text)
+    if not send(chat, text, TOP_KB, edit=edit) and edit:
+        send(chat, text, TOP_KB)
+
+
+def top_broadcast_preview(chat):
+    recipients = starter_recipients()
+    if not recipients:
+        return send(chat, '♡ Belum ada user yang pernah memakai bot.')
+    try:
+        text = top_broadcast_text()
+    except Exception as e:
+        log('top bc err %s' % str(e)[:150])
+        return send(chat, '⚠️ Data top model belum bisa dibaca, broadcast dibatalkan.')
+    if not text:
+        return send(chat, '♡ Belum ada request dalam 24 jam terakhir, tidak ada yang dikirim.')
+    token = secrets.token_urlsafe(9)
+    now = time.time()
+    with BCAST_LOCK:
+        for t in [t for t, j in BCAST.items() if now - j['created'] > BCAST_TTL]:
+            BCAST.pop(t, None)
+    mid = send(chat, '\n'.join(['📣 <b>Preview broadcast Top Model</b>', '',
+                                '♡ Akan dikirim ke <b>%d</b> user yang pernah memakai bot:' % len(recipients), '',
+                                text]),
+               {'inline_keyboard': [[{'text': '✅ Kirim', 'callback_data': 'bc:go:' + token},
+                                     {'text': '❌ Batal', 'callback_data': 'bc:no:' + token}]]})
+    with BCAST_LOCK:
+        BCAST[token] = {'kind': 'top', 'text': None, 'mid': mid, 'created': now}
+    log('top broadcast preview %s untuk %d user' % (token, len(recipients)))
 
 
 def handle_message(m):
@@ -1063,7 +1159,9 @@ def handle_message(m):
         admin_report_view(chat)
     elif text.startswith('/broadcast') and is_owner(user.get('id')):
         bcast_preview(chat, text[len('/broadcast'):])
-    elif text.startswith('/top'):
+    elif text.split()[:1] == ['/topbc'] and is_owner(user.get('id')):
+        top_broadcast_preview(chat)
+    elif text.split()[:1] == ['/top']:
         top_view(chat)
     elif text.startswith('/paket') or text.startswith('/list'):
         view_packages(chat)
