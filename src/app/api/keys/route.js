@@ -102,10 +102,10 @@ export async function POST(request) {
       customValue = checked.value;
     }
 
-    // Custom key prefix (per key, at creation). Default stays "sk".
+    // Custom key prefix (per key, at creation). Default is "nay".
     // Skipped entirely when a custom value is given.
     const rawPrefix = typeof prefix === "string" ? prefix.trim() : "";
-    const keyPrefix = rawPrefix === "" ? "sk" : rawPrefix;
+    const keyPrefix = rawPrefix === "" ? "nay" : rawPrefix;
     if (!customValue && !/^[A-Za-z0-9_-]{1,20}$/.test(keyPrefix)) {
       return NextResponse.json({ error: "Invalid prefix: only letters, digits, - and _ allowed, max 20 chars" }, { status: 400 });
     }

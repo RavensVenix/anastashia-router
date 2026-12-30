@@ -97,9 +97,9 @@ export async function PUT(request, { params }) {
     }
     if (regenerate === true) {
       // Standard random value; the existing prefix survives, a custom value
-      // regenerates to sk-standard (it has no prefix to keep).
+      // regenerates to nay-standard (it has no prefix to keep).
       const machineId = existing.machineId || (await getConsistentMachineId());
-      const prefix = prefixOfStandardKey(existing.key) || "sk";
+      const prefix = prefixOfStandardKey(existing.key) || "nay";
       let generated = null;
       for (let attempt = 0; attempt < 5; attempt++) {
         const candidate = generateApiKeyWithMachine(machineId, prefix);

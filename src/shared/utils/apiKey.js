@@ -67,16 +67,16 @@ function generateCrc(machineId, keyId) {
 
 /**
  * Generate API key with machineId embedded
- * Format: {prefix}-{machineId}-{keyId}-{crc8} (default prefix "sk")
+ * Format: {prefix}-{machineId}-{keyId}-{crc8} (default prefix "nay")
  * The CRC is computed over machineId+keyId only, so it is prefix-independent.
  * @param {string} machineId - 16-char machine ID
- * @param {string} [prefix="sk"] - key prefix (letters, digits, - _; max 20 chars)
+ * @param {string} [prefix="nay"] - key prefix (letters, digits, - _; max 20 chars)
  * @returns {{ key: string, keyId: string }}
  */
-export function generateApiKeyWithMachine(machineId, prefix = "sk") {
+export function generateApiKeyWithMachine(machineId, prefix = "nay") {
   const keyId = generateKeyId();
   const crc = generateCrc(machineId, keyId);
-  const safePrefix = typeof prefix === "string" && /^[A-Za-z0-9_-]{1,20}$/.test(prefix) ? prefix : "sk";
+  const safePrefix = typeof prefix === "string" && /^[A-Za-z0-9_-]{1,20}$/.test(prefix) ? prefix : "nay";
   const key = `${safePrefix}-${machineId}-${keyId}-${crc}`;
   return { key, keyId };
 }
