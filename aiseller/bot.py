@@ -1004,7 +1004,7 @@ ADMIN_STARTED = time.time()
 ADMIN_CFG_LOCK = threading.Lock()
 ADMIN_LIVE = {'at': 0, 'models': set()}
 APPROVABLE = ('waiting_payment', 'paid_after_cancel')
-BLOCKED_PREFIX = ('kryzen/', 'att/', 'nay/')
+BLOCKED_PREFIX = ('kryzen/', 'nay/')
 PKG_FIELDS = {
     'name': (str, 1, 40), 'price': (int, 1000, 1000000), 'hours': (int, 1, 8760),
     'tokens': (int, 1, 10 ** 10), 'rpm': (int, 1, 1000), 'concurrent': (int, 1, 100),
