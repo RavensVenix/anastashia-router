@@ -26,6 +26,7 @@ const inputCls = "h-9 w-full rounded-lg border border-border bg-bg px-3 text-sm 
 export default function BotPanel() {
   const [status, setStatus] = useState(null);
   const [reports, setReports] = useState(null);
+  const [effective, setEffective] = useState({});
   const [packages, setPackages] = useState([]);
   const [tiers, setTiers] = useState({});
   const [tierText, setTierText] = useState({});
@@ -42,11 +43,12 @@ export default function BotPanel() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [s, p, t, o, k, r] = await Promise.all([
-        botFetch("/status"), botFetch("/packages"), botFetch("/tiers"), botFetch("/orders?limit=30"), botFetch("/keys"), botFetch("/reports"),
+      const [s, p, t, o, k, r, eff] = await Promise.all([
+        botFetch("/status"), botFetch("/packages"), botFetch("/tiers"), botFetch("/orders?limit=30"), botFetch("/keys"), botFetch("/reports"), botFetch("/tiers/effective"),
       ]);
       setError("");
       setReports(r);
+      setEffective(Object.fromEntries(eff.map((x) => [x.tier, x])));
       setStatus(s);
       setPackages(p);
       setTiers(t);
@@ -239,9 +241,12 @@ export default function BotPanel() {
           {TIERS.map((tier) => (
             <div key={tier} className="flex flex-col gap-2">
               <div className="flex items-center justify-between">
-                <p className="text-sm font-semibold text-text-main">{tier} <span className="text-xs text-text-muted">({(tiers[tier] || []).length} model)</span></p>
+                <p className="text-sm font-semibold text-text-main">{tier} <span className="text-xs text-text-muted">({effective[tier]?.total_names ?? (tiers[tier] || []).length} model di paket)</span></p>
                 <Button size="sm" variant="secondary" onClick={() => saveTier(tier)} disabled={busy}>Simpan</Button>
               </div>
+              {effective[tier]?.inherited?.length > 0 && (
+                <p className="text-xs text-text-muted">Diwarisi dari tier bawah (tidak diedit di sini): {effective[tier].inherited.map((m) => m.split("/").pop()).join(", ")}</p>
+              )}
               <textarea
                 className="min-h-24 w-full rounded-lg border border-border bg-bg p-2 font-mono text-xs text-text-main"
                 value={tierText[tier] ?? ""}

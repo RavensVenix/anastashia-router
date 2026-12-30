@@ -4,7 +4,7 @@ import { requireDashboardAuth } from "@/lib/admin/requireAdmin.js";
 export const dynamic = "force-dynamic";
 
 const RULES = [
-  ["GET", /^\/(status|packages|tiers|orders|keys|reports)$/],
+  ["GET", /^\/(status|packages|tiers|tiers\/effective|orders|keys|reports)$/],
   ["POST", /^\/keys$/],
   ["PATCH", /^\/packages\/[a-z0-9]{1,20}$/],
   ["PUT", /^\/tiers\/[a-z]{1,10}$/],
