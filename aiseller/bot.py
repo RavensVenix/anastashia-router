@@ -976,6 +976,77 @@ def handle_callback(cb):
         return
 
 
+TOP_TTL = 30
+TOP_ROWS = 10
+TOP_LOCK = threading.Lock()
+TOP_CACHE = {'at': 0.0, 'text': None}
+BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+
+
+def top_short(model):
+    return (model or '?').split('/')[-1].lower().replace('unsensored', 'uncensored')
+
+
+def compact_num(n):
+    n = int(n)
+    if n >= 1000000000:
+        return '%.2fB' % (n / 1e9)
+    if n >= 1000000:
+        return '%.2fM' % (n / 1e6)
+    if n >= 1000:
+        return '%.1fK' % (n / 1e3)
+    return str(n)
+
+
+def top_models_text():
+    now = datetime.now(timezone.utc)
+    since = (now - timedelta(hours=24)).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
+    con = sqlite3.connect('file:%s?mode=ro' % cfg()['router_db'], uri=True, timeout=5)
+    try:
+        rows = con.execute(
+            "SELECT model, COUNT(*), COALESCE(SUM(promptTokens), 0) + COALESCE(SUM(completionTokens), 0) "
+            "FROM usageHistory WHERE timestamp >= ? AND status = 'ok' AND model IS NOT NULL GROUP BY model",
+            (since,)).fetchall()
+    finally:
+        con.close()
+    agg = {}
+    for model, req, tok in rows:
+        k = top_short(model)
+        r, t = agg.get(k, (0, 0))
+        agg[k] = (r + int(req), t + int(tok))
+    ranked = sorted(agg.items(), key=lambda x: (-x[1][0], -x[1][1], x[0]))
+    total_req = sum(r for r, _ in agg.values())
+    total_tok = sum(t for _, t in agg.values())
+    wita = now.astimezone(timezone(timedelta(hours=8)))
+    head = ['🏆 <b>Top Model — 24 Jam Terakhir</b>', '']
+    if not ranked:
+        return '\n'.join(head + ['♡ Belum ada request dalam 24 jam terakhir.'])
+    head += ['♡ Total <b>%s</b> request · <b>%s</b> token' % ('{:,}'.format(total_req).replace(',', '.'), compact_num(total_tok)),
+             '♡ Model aktif %d · update %s %s WITA' % (len(agg), wita.day, BULAN[wita.month - 1] + ' ' + wita.strftime('%H:%M')), '']
+    lines = ['#  %-28s %8s %7s' % ('Model', 'Req', 'Token')]
+    for i, (name, (r, t)) in enumerate(ranked[:TOP_ROWS], 1):
+        short = name if len(name) <= 28 else name[:27] + '…'
+        lines.append('%-2d %-28s %8s %7s' % (i, esc(short), '{:,}'.format(r).replace(',', '.'), compact_num(t)))
+    body = ['<pre>' + '\n'.join(lines) + '</pre>']
+    if len(ranked) > TOP_ROWS:
+        body.append('<i>+%d model lainnya</i>' % (len(ranked) - TOP_ROWS))
+    foot = ['', '୨୧ Diurutkan dari request terbanyak · token = input + output', 'Mau coba? ketik /paket ♡']
+    return '\n'.join(head + body + foot)
+
+
+def top_view(chat):
+    with TOP_LOCK:
+        if TOP_CACHE['text'] is None or time.time() - TOP_CACHE['at'] > TOP_TTL:
+            try:
+                TOP_CACHE['text'] = top_models_text()
+                TOP_CACHE['at'] = time.time()
+            except Exception as e:
+                log('top err %s' % str(e)[:150])
+                return send(chat, '⚠️ Data top model belum bisa dibaca sekarang, coba lagi sebentar ya ♡')
+        text = TOP_CACHE['text']
+    send(chat, text)
+
+
 def handle_message(m):
     text = (m.get('text') or '').strip()
     chat = m.get('chat', {}).get('id')
@@ -992,6 +1063,8 @@ def handle_message(m):
         admin_report_view(chat)
     elif text.startswith('/broadcast') and is_owner(user.get('id')):
         bcast_preview(chat, text[len('/broadcast'):])
+    elif text.startswith('/top'):
+        top_view(chat)
     elif text.startswith('/paket') or text.startswith('/list'):
         view_packages(chat)
     elif text.startswith('/key'):
@@ -1401,6 +1474,7 @@ def main():
         {'command': 'start', 'description': 'Menu utama'},
         {'command': 'paket', 'description': 'Daftar paket'},
         {'command': 'key', 'description': 'Key saya'},
+        {'command': 'top', 'description': 'Top model 24 jam'},
         {'command': 'help', 'description': 'Bantuan'},
     ]})
     threading.Thread(target=payment_watcher, daemon=True).start()
