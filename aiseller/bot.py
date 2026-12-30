@@ -556,7 +556,8 @@ def unlink_keys(pred):
 def admin_menu(chat, edit=None):
     send(chat, '୨୧ Pilih aksi dibawah ini ya sayang &lt;3', {'inline_keyboard': [
         [{'text': '📊 Reports', 'callback_data': 'adm:rep'}],
-        [{'text': '🏆 Kirim Top ke semua user', 'callback_data': 'adm:topbc'}],
+        [{'text': '🏆 Top → Pembeli aktif', 'callback_data': 'adm:topbc:buyers'}],
+        [{'text': '🏆 Top → Semua user', 'callback_data': 'adm:topbc:users'}],
         [{'text': '📋 Semua Key', 'callback_data': 'adm:list'}],
         [{'text': '➕ Buat Key', 'callback_data': 'adm:new'}],
         [{'text': '⬅️ Menu', 'callback_data': 'menu'}]]}, edit=edit)
@@ -750,8 +751,8 @@ def admin_callback(d, chat, mid):
     ADM_PENDING.pop(chat, None)
     p = d.split(':')
     try:
-        if d == 'adm:topbc':
-            top_broadcast_preview(chat)
+        if p[1] == 'topbc':
+            top_broadcast_preview(chat, TOPBC_AUDIENCE_ADM.get(p[2], ''))
         elif d == 'adm:rep':
             admin_report_view(chat, edit=mid)
         elif d == 'adm:menu':
@@ -818,6 +819,17 @@ def broadcast_recipients():
             continue
         users.setdefault(uid, o.get('username') or '')
     return users
+
+
+TOPBC_AUDIENCE = {'pembeli': 'buyers', 'semua': 'users'}
+TOPBC_AUDIENCE_ADM = {'buyers': 'buyers', 'users': 'users'}
+TOPBC_LABEL = {'buyers': 'pembeli dengan paket aktif', 'users': 'semua user yang pernah /start'}
+
+
+def topbc_recipients(audience):
+    if audience == 'buyers':
+        return broadcast_recipients() or {}
+    return starter_recipients()
 
 
 def starter_recipients():
@@ -900,7 +912,7 @@ def bcast_callback(d, chat, mid):
     if action != 'go':
         return
     if job.get('kind') == 'top':
-        uids = sorted(starter_recipients())
+        uids = sorted(topbc_recipients(job.get('audience', 'users')))
         if not uids:
             return bcast_edit_or_send(chat, '♡ Belum ada user yang pernah memakai bot.', mid)
         try:
@@ -1117,10 +1129,12 @@ def top_view(chat, edit=None):
         send(chat, text, TOP_KB)
 
 
-def top_broadcast_preview(chat):
-    recipients = starter_recipients()
+def top_broadcast_preview(chat, audience):
+    if audience not in TOPBC_LABEL:
+        return send(chat, '♡ Pakai: /topbc pembeli (pembeli paket aktif) atau /topbc semua (semua user yang pernah /start)')
+    recipients = topbc_recipients(audience)
     if not recipients:
-        return send(chat, '♡ Belum ada user yang pernah memakai bot.')
+        return send(chat, '♡ Belum ada %s.' % TOPBC_LABEL[audience])
     try:
         text = top_broadcast_text()
     except Exception as e:
@@ -1134,13 +1148,13 @@ def top_broadcast_preview(chat):
         for t in [t for t, j in BCAST.items() if now - j['created'] > BCAST_TTL]:
             BCAST.pop(t, None)
     mid = send(chat, '\n'.join(['📣 <b>Preview broadcast Top Model</b>', '',
-                                '♡ Akan dikirim ke <b>%d</b> user yang pernah memakai bot:' % len(recipients), '',
+                                '♡ Akan dikirim ke <b>%d</b> %s:' % (len(recipients), TOPBC_LABEL[audience]), '',
                                 text]),
                {'inline_keyboard': [[{'text': '✅ Kirim', 'callback_data': 'bc:go:' + token},
                                      {'text': '❌ Batal', 'callback_data': 'bc:no:' + token}]]})
     with BCAST_LOCK:
-        BCAST[token] = {'kind': 'top', 'text': None, 'mid': mid, 'created': now}
-    log('top broadcast preview %s untuk %d user' % (token, len(recipients)))
+        BCAST[token] = {'kind': 'top', 'audience': audience, 'text': None, 'mid': mid, 'created': now}
+    log('top broadcast preview %s audience=%s n=%d' % (token, audience, len(recipients)))
 
 
 def handle_message(m):
@@ -1160,7 +1174,8 @@ def handle_message(m):
     elif text.startswith('/broadcast') and is_owner(user.get('id')):
         bcast_preview(chat, text[len('/broadcast'):])
     elif text.split()[:1] == ['/topbc'] and is_owner(user.get('id')):
-        top_broadcast_preview(chat)
+        parts = text.split()
+        top_broadcast_preview(chat, TOPBC_AUDIENCE.get(parts[1].lower(), '') if len(parts) > 1 else '')
     elif text.split()[:1] == ['/top']:
         top_view(chat)
     elif text.startswith('/paket') or text.startswith('/list'):
