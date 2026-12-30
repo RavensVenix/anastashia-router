@@ -852,16 +852,19 @@ def bcast_edit_or_send(chat, text, mid=None, kb=None):
 
 
 def bcast_preview(chat, raw):
-    text = (raw or '').strip()
-    if not text:
-        return send(chat, '♡ Pakai: /broadcast isi pesan yang mau dikirim')
+    parts = (raw or '').strip().split(None, 1)
+    audience = TOPBC_AUDIENCE.get(parts[0].lower(), '') if parts else ''
+    text = parts[1].strip() if len(parts) > 1 else ''
+    if not audience or not text:
+        return send(chat, '♡ Pakai: /broadcast pembeli isi pesan (pembeli paket aktif)\n♡ atau /broadcast semua isi pesan (semua user yang pernah /start)')
     if len(text) > BCAST_MAX:
         return send(chat, '♡ Pesan terlalu panjang, maksimal %d karakter.' % BCAST_MAX)
-    users = broadcast_recipients()
-    if users is None:
-        return send(chat, '⚠️ Router tidak bisa dihubungi, broadcast dibatalkan.')
+    if audience == 'buyers':
+        if broadcast_recipients() is None:
+            return send(chat, '⚠️ Router tidak bisa dihubungi, broadcast dibatalkan.')
+    users = topbc_recipients(audience)
     if not users:
-        return send(chat, '♡ Belum ada user dengan key aktif.')
+        return send(chat, '♡ Belum ada %s.' % TOPBC_LABEL[audience])
     token = secrets.token_urlsafe(9)
     now = time.time()
     with BCAST_LOCK:
@@ -869,14 +872,13 @@ def bcast_preview(chat, raw):
             BCAST.pop(t, None)
     mid = send(chat, '\n'.join([
         '📣 <b>Preview broadcast</b>', '',
-        '♡ Akan dikirim ke <b>%d</b> user dengan key aktif:' % len(users), '',
+        '♡ Akan dikirim ke <b>%d</b> %s:' % (len(users), TOPBC_LABEL[audience]), '',
         esc(text)]),
         {'inline_keyboard': [[{'text': '✅ Kirim', 'callback_data': 'bc:go:' + token},
                               {'text': '❌ Batal', 'callback_data': 'bc:no:' + token}]]})
     with BCAST_LOCK:
-        BCAST[token] = {'text': text, 'mid': mid, 'created': now}
-    log('broadcast preview %s untuk %d user' % (token, len(users)))
-
+        BCAST[token] = {'text': text, 'audience': audience, 'mid': mid, 'created': now}
+    log('broadcast preview %s audience=%s n=%d' % (token, audience, len(users)))
 
 def bcast_send(chat, mid, text, uids, background=True, raw=False, kb=None):
     if background and not BCAST_SYNC:
@@ -924,12 +926,13 @@ def bcast_callback(d, chat, mid):
             return bcast_edit_or_send(chat, '♡ Belum ada request dalam 24 jam terakhir, broadcast dibatalkan.', mid)
         bcast_edit_or_send(chat, '📣 Mengirim Top Model ke <b>%d</b> user…' % len(uids), mid)
         return bcast_send(chat, mid, text, uids, raw=True, kb=TOP_BC_KB)
-    users = broadcast_recipients()
-    if users is None:
+    audience = job.get('audience', 'buyers')
+    if audience == 'buyers' and broadcast_recipients() is None:
         return bcast_edit_or_send(chat, '⚠️ Router tidak bisa dihubungi, broadcast dibatalkan.', mid)
+    users = topbc_recipients(audience)
     if not users:
-        return bcast_edit_or_send(chat, '♡ Tidak ada lagi user dengan key aktif.', mid)
-    bcast_edit_or_send(chat, '📣 Mengirim ke <b>%d</b> user…' % len(users), mid)
+        return bcast_edit_or_send(chat, '♡ Tidak ada lagi %s.' % TOPBC_LABEL[audience], mid)
+    bcast_edit_or_send(chat, '📣 Mengirim ke <b>%d</b> %s…' % (len(users), TOPBC_LABEL[audience]), mid)
     bcast_send(chat, mid, job['text'], sorted(users))
 
 
