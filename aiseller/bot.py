@@ -1378,6 +1378,24 @@ def admin_server():
     srv.serve_forever()
 
 
+OFFSET_PATH = os.path.join(BASE, 'offset.json')
+
+
+def load_offset():
+    try:
+        with open(OFFSET_PATH, encoding='utf-8') as f:
+            return int(json.load(f)['offset'])
+    except Exception:
+        return None
+
+
+def save_offset(value):
+    tmp = OFFSET_PATH + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump({'offset': value}, f)
+    os.replace(tmp, OFFSET_PATH)
+
+
 def main():
     tg('setMyCommands', {'commands': [
         {'command': 'start', 'description': 'Menu utama'},
@@ -1388,14 +1406,20 @@ def main():
     threading.Thread(target=payment_watcher, daemon=True).start()
     threading.Thread(target=admin_server, daemon=True).start()
     log('bot start v2')
-    offset = 0
+    offset = load_offset()
+    if offset is None:
+        last = tg('getUpdates', {'offset': -1, 'timeout': 0}, timeout=20).get('result') or []
+        offset = last[-1]['update_id'] + 1 if last else 0
+        save_offset(offset)
+        log('offset awal %d (antrean lama dilewati)' % offset)
     while True:
         try:
             r = tg('getUpdates', {'offset': offset, 'timeout': 50, 'allowed_updates': ['message', 'callback_query']}, timeout=70)
             if not r.get('ok'):
                 time.sleep(3)
                 continue
-            for u in r.get('result', []):
+            batch = r.get('result', [])
+            for u in batch:
                 offset = u['update_id'] + 1
                 try:
                     if 'callback_query' in u:
@@ -1404,6 +1428,8 @@ def main():
                         handle_message(u['message'])
                 except Exception as e:
                     log('handler err %s' % str(e)[:200])
+            if batch:
+                save_offset(offset)
         except Exception as e:
             log('loop err %s' % str(e)[:200])
             time.sleep(3)
