@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # t.me/naylieenyan
 """Bot Telegram penjualan akses 9router-pro + gateway QRIS GoPay (UI ringkas, 1 pesan/edit)."""
-import json, os, re, hmac, time, threading, html, sqlite3, urllib.parse, urllib.request, urllib.error
+import json, os, re, hmac, secrets, time, threading, html, sqlite3, urllib.parse, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from datetime import datetime, timezone, timedelta
 
@@ -778,6 +778,117 @@ def admin_callback(d, chat, mid):
         log('admin err %s' % str(e)[:200])
 
 
+BCAST = {}
+BCAST_LOCK = threading.Lock()
+BCAST_TTL = 600
+BCAST_MAX = 3000
+BCAST_PAUSE = 0.05
+BCAST_SYNC = False
+
+
+def broadcast_recipients():
+    keys = router_keys()
+    if keys is None:
+        return None
+    now = datetime.now(timezone.utc)
+    alive = set()
+    for k in keys:
+        if not k.get('isActive') or not k.get('id'):
+            continue
+        try:
+            if k.get('expiresAt') and parse_iso(k['expiresAt']) <= now:
+                continue
+        except Exception:
+            continue
+        q = k.get('quota') or {}
+        if q.get('limit') and float(k.get('quotaUsed') or 0) >= float(q['limit']):
+            continue
+        alive.add(k['id'])
+    owner = cfg().get('owner_id')
+    users = {}
+    for o in load_orders().values():
+        if o.get('status') != 'approved' or o.get('void') or o.get('key_id') not in alive:
+            continue
+        uid = o.get('user_id')
+        if not isinstance(uid, int) or uid == owner:
+            continue
+        users.setdefault(uid, o.get('username') or '')
+    return users
+
+
+def bcast_edit_or_send(chat, text, mid=None, kb=None):
+    if mid and send(chat, text, kb, edit=mid):
+        return
+    send(chat, text, kb)
+
+
+def bcast_preview(chat, raw):
+    text = (raw or '').strip()
+    if not text:
+        return send(chat, '♡ Pakai: /broadcast isi pesan yang mau dikirim')
+    if len(text) > BCAST_MAX:
+        return send(chat, '♡ Pesan terlalu panjang, maksimal %d karakter.' % BCAST_MAX)
+    users = broadcast_recipients()
+    if users is None:
+        return send(chat, '⚠️ Router tidak bisa dihubungi, broadcast dibatalkan.')
+    if not users:
+        return send(chat, '♡ Belum ada user dengan key aktif.')
+    token = secrets.token_urlsafe(9)
+    now = time.time()
+    with BCAST_LOCK:
+        for t in [t for t, j in BCAST.items() if now - j['created'] > BCAST_TTL]:
+            BCAST.pop(t, None)
+    mid = send(chat, '\n'.join([
+        '📣 <b>Preview broadcast</b>', '',
+        '♡ Akan dikirim ke <b>%d</b> user dengan key aktif:' % len(users), '',
+        esc(text)]),
+        {'inline_keyboard': [[{'text': '✅ Kirim', 'callback_data': 'bc:go:' + token},
+                              {'text': '❌ Batal', 'callback_data': 'bc:no:' + token}]]})
+    with BCAST_LOCK:
+        BCAST[token] = {'text': text, 'mid': mid, 'created': now}
+    log('broadcast preview %s untuk %d user' % (token, len(users)))
+
+
+def bcast_send(chat, mid, text, uids, background=True):
+    if background and not BCAST_SYNC:
+        threading.Thread(target=bcast_send, args=(chat, mid, text, uids, False), daemon=True).start()
+        return
+    body = esc(text)
+    ok_n = failed = 0
+    for uid in uids:
+        r = tg('sendMessage', {'chat_id': uid, 'text': body, 'parse_mode': 'HTML', 'disable_web_page_preview': True})
+        if r.get('ok'):
+            ok_n += 1
+        else:
+            failed += 1
+        time.sleep(BCAST_PAUSE)
+    log('broadcast selesai: terkirim %d, gagal %d' % (ok_n, failed))
+    bcast_edit_or_send(chat, '✅ <b>Broadcast selesai</b>\n♡ Terkirim: %d\n♡ Gagal: %d (user memblokir bot atau belum pernah /start)' % (ok_n, failed), mid)
+
+
+def bcast_callback(d, chat, mid):
+    _, action, token = d.split(':', 2)
+    with BCAST_LOCK:
+        job = BCAST.pop(token, None)
+    if not job:
+        return bcast_edit_or_send(chat, '♡ Broadcast ini sudah tidak aktif (sudah dikirim, dibatalkan, atau kadaluarsa).', mid)
+    if time.time() - job['created'] > BCAST_TTL:
+        return bcast_edit_or_send(chat, '⏱ Preview broadcast sudah kadaluarsa. Kirim /broadcast lagi ya.', mid)
+    if action == 'no':
+        log('broadcast dibatalkan %s' % token)
+        return bcast_edit_or_send(chat, '♡ Broadcast dibatalkan.', mid)
+    if action != 'go':
+        return
+    users = broadcast_recipients()
+    if users is None:
+        return bcast_edit_or_send(chat, '⚠️ Router tidak bisa dihubungi, broadcast dibatalkan.', mid)
+    if not users:
+        return bcast_edit_or_send(chat, '♡ Tidak ada lagi user dengan key aktif.', mid)
+    bcast_edit_or_send(chat, '📣 Mengirim ke <b>%d</b> user…' % len(users), mid)
+    bcast_send(chat, mid, job['text'], sorted(users))
+
+
+
 def handle_callback(cb):
     c = cfg()
     d = cb.get('data', '')
@@ -789,6 +900,10 @@ def handle_callback(cb):
     track_user(user)
     tg('answerCallbackQuery', {'callback_query_id': cid})
 
+    if d.startswith('bc:'):
+        if is_owner(user.get('id')):
+            bcast_callback(d, chat, mid)
+        return
     if d.startswith('adm:'):
         if is_owner(user.get('id')):
             admin_callback(d, chat, mid)
@@ -875,6 +990,8 @@ def handle_message(m):
         admin_menu(chat)
     elif text.startswith('/reports') and is_owner(user.get('id')):
         admin_report_view(chat)
+    elif text.startswith('/broadcast') and is_owner(user.get('id')):
+        bcast_preview(chat, text[len('/broadcast'):])
     elif text.startswith('/paket') or text.startswith('/list'):
         view_packages(chat)
     elif text.startswith('/key'):
