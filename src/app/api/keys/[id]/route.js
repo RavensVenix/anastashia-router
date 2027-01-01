@@ -147,9 +147,15 @@ export async function PUT(request, { params }) {
     // the old replace dropped fields the caller did not send (costLimit).
     let savedQuota = await getKeyQuota(id);
     if (quota !== undefined) {
-      savedQuota = quota === null
-        ? await setKeyQuota(id, null)
-        : await setKeyQuota(id, { ...(savedQuota || {}), ...quota });
+      if (quota === null) {
+        savedQuota = await setKeyQuota(id, null);
+      } else {
+        const merged = { ...(savedQuota || {}), ...quota };
+        const createdMs = Date.parse(existing.createdAt);
+        const resetMs = merged.resetAt ? Date.parse(merged.resetAt) : NaN;
+        if (Number.isFinite(createdMs) && !(resetMs >= createdMs)) merged.resetAt = existing.createdAt;
+        savedQuota = await setKeyQuota(id, merged);
+      }
     }
     updated.quota = savedQuota;
     // Usage is keyed by key string: after a value change the NEW key counts,

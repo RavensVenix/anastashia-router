@@ -105,20 +105,15 @@ function builtinBaseUrls() {
 }
 
 /**
- * Find an existing provider (custom node or built-in) whose base URL is
- * the same endpoint as `candidate` after normalization.
+ * Find a built-in provider whose base URL is the same endpoint as `candidate`
+ * after normalization. Custom nodes are never duplicates: one endpoint can
+ * serve several custom providers that differ only by key scope (e.g. a
+ * Claude-only key and an OpenAI-only key on the same base URL).
  * Returns { name, providerId, baseUrl, source } or null.
  */
-export function findDuplicateBaseUrl(candidate, { nodes = [], excludeNodeId = null } = {}) {
+export function findDuplicateBaseUrl(candidate) {
   const normalized = normalizeBaseUrlForCompare(candidate);
   if (!normalized) return null;
-
-  for (const node of nodes) {
-    if (!node || node.id === excludeNodeId) continue;
-    if (normalizeBaseUrlForCompare(node.baseUrl) === normalized) {
-      return { name: node.name || node.id, providerId: node.id, baseUrl: node.baseUrl, source: "custom" };
-    }
-  }
 
   for (const row of builtinBaseUrls()) {
     if (row.normalized === normalized) {
